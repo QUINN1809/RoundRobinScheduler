@@ -1,126 +1,153 @@
-/*
- * kernel.c
- *
- *  Created on: Oct 29, 2024
- *      Author: Quinn
- */
-
 #include "kernel.h"
 #include "stm32f4xx.h"
 
 extern void runFirstThread(void);
-uint32_t* MSP_LOCATION = 0;
-uint32_t stackLocation = 0;
 
-thread threadControlBlock[NUM_THREADS];
-uint8_t numThreads;
-int8_t activeThread;
+osKernelBlock kernel;
 
-uint32_t threadNum = 0xA4B98E0A;
 
-void SVC_Handler_Main( unsigned int *svc_args )
+/*
+ * Handles Incoming Software Interrupts from SVC:
+ *  - Inputs(svc_args: SVC stack frame)
+ */
+void SVC_Handler_Main(uint32_t *svc_args)
 {
-	unsigned int svc_number;
-	/*
-	* Stack contains:
-	* r0, r1, r2, r3, r12, r14, the return address and xPSR
-	* First argument (r0) is svc_args[0]
-	*/
-	svc_number = ( ( char * )svc_args[ 6 ] )[ -2 ] ;
+    /*
+    * Stack contains:
+    *  - r0, r1, r2, r3, r12, r14, PC and xPSR
+    *  - Reverse -2 bytes from PC to extract svc_number
+    */
+    uint32_t svc_number = ((char*)svc_args[PC_INDEX])[-2];
 	switch( svc_number )
 	{
 		case YIELD:
-			_ICSR |= 1<<28;
+			_ICSR |= 1 << 28;
 			__asm("isb");
 			break;
+
 		case START_THREAD:
-			activeThread = numThreads - 1;
-			__set_PSP((uint32_t)threadControlBlock[numThreads - 1].sp);
+		    kernel.activeThread = kernel.numThreads - 1;
+			__set_PSP((uint32_t)kernel.threadControlBlock[kernel.activeThread].sp);
 			runFirstThread();
 			break;
+
 		default: /* unknown SVC */
 			break;
 	}
 }
 
-void osSched()
-{
-	threadControlBlock[activeThread].sp = (uint32_t*)(__get_PSP() - 8*4);
-	activeThread = (activeThread + 1) % numThreads;
-	__set_PSP((uint32_t)threadControlBlock[activeThread].sp);
-}
 
-void osKernelInitialize()
+/*
+ * Initialize the Kernel Parameters
+ */
+void osKernelInitialize(void)
 {
 	//set the priority of PendSV to almost the weakest
 	SHPR3 |= 0xFE << 16; //shift the constant 0xFE 16 bits to set PendSV priority
-	SHPR2 |= 0xFDU << 24; //Set the priority of SVC higher than PendSV
+	SHPR2 |= 0xFD << 24; //Set the priority of SVC higher than PendSV
 
-	activeThread = -1;
-	numThreads = 0;
-	MSP_LOCATION = *(uint32_t**)0x0;
-	stackLocation = (uint32_t)MSP_LOCATION;
-}
-
-void osKernelStart()
-{
-	__asm("SVC #1");
-}
-
-void osYield()
-{
-	threadControlBlock[activeThread].runtime = threadControlBlock[activeThread].timeslice;
-	__asm("SVC #0");
-}
-
-uint32_t* Create_Stack()
-{
-	if(((uint32_t)MSP_LOCATION - (stackLocation - THREAD_SIZE)) >= STACK_SPACE)
-	{
-		return NULL;
-	}
-
-	stackLocation -= THREAD_SIZE;
-	__set_PSP((int)stackLocation);
-	return (uint32_t *)stackLocation;
-}
-
-bool osCreateThreadNoDeadline(void (*functionptr)(void*))
-{
-	return osCreateThread(functionptr, 10, 10);
-}
-
-bool osCreateThreadWithDeadline(void (*functionptr)(void*), uint16_t timeslice, uint16_t deadline)
-{
-	return osCreateThread(functionptr, timeslice, deadline);
+	kernel.activeThread = -1;
+	kernel.numThreads = 0;
+	kernel.mspLocation = *(uint32_t**)0x0;
+	kernel.stackLocation = (uint32_t)kernel.mspLocation;
 }
 
 
-bool osCreateThread(void (*functionptr)(void*), uint16_t timeslice, uint16_t deadline)
+/*
+ * Start Scheduler
+ */
+void osKernelStart(void)
 {
-	uint32_t* stackptr = Create_Stack();
-	if(!stackptr)
+	__asm("SVC #1"); // Trigger START_THREAD SVC
+}
+
+
+/*
+ * Give Up Control of the CPU to the Next Thread
+ */
+void osYield(void)
+{
+    kernel.threadControlBlock[kernel.activeThread].runtime = kernel.threadControlBlock[kernel.activeThread].timeslice;
+	__asm("SVC #0"); // Trigger YIELD SVC
+}
+
+
+/*
+ * Create a Default Thread:
+ *  - Inputs(threadFn: Start routine function)
+ *  - Outputs: Success of thread creation
+ */
+bool osCreateThreadNoDeadline(void (*threadFn)(void*))
+{
+	return osCreateThread(threadFn, DEFAULT_TIMESLICE, DEFAULT_DEADLINE);
+}
+
+
+/*
+ * Create a New Thread:
+ *  - Inputs(threadFn: Thread function
+ *           timeslice: Maximum consecutive time that thread can control CPU
+ *           deadline: Timeout for thread completion)
+ *  - Outputs: Success of thread creation
+ */
+bool osCreateThread(void (*threadFn)(void*), uint16_t timeslice, uint16_t deadline)
+{
+	uint32_t* stackptr = CreateThreadStack();
+	if(stackptr == NULL)
 	{
 		return false;
 	}
 
-	*(--stackptr) = 1<<24; //A magic number, this is xPSR
-	*(--stackptr) = (uint32_t)functionptr; //the function name
-	for(uint8_t i = 0U; i < 5U; i++) // LR, R12, R3 - R1,
+	// Create stack frame on thread
+	*(--stackptr) = 1<<24;                                       // xPSR
+	*(--stackptr) = (uint32_t) threadFn;                         // PC
+	for(uint8_t i = 0U; i < 5U; i++)                             // LR, R12, R3 - R1,
 	{
-		*(--stackptr) = 0xA;
+		*(--stackptr) = 0xA; // Redundant value
 	}
-	*(--stackptr) = &threadControlBlock[numThreads]; // R0
-	for(uint8_t i = 0U; i < 8U; i++) // R11 - R4
+	*(--stackptr) = (uint32_t) &kernel.threadControlBlock[kernel.numThreads]; // R0
+	for(uint8_t i = 0U; i < 8U; i++)                             // R11 - R4
 	{
-		*(--stackptr) = 0xA;
+		*(--stackptr) = 0xA; // Redundant value
 	}
 
-	threadControlBlock[numThreads].timeslice = timeslice;
-	threadControlBlock[numThreads].runtime = deadline;
-	threadControlBlock[numThreads].sp = stackptr;
-	threadControlBlock[numThreads].thread_function = functionptr;
-	numThreads++;
+	// Update TCB with new thread
+	kernel.threadControlBlock[kernel.numThreads].timeslice = timeslice;
+	kernel.threadControlBlock[kernel.numThreads].runtime = deadline;
+	kernel.threadControlBlock[kernel.numThreads].sp = stackptr;
+	kernel.threadControlBlock[kernel.numThreads].thread_function = threadFn;
+	kernel.numThreads++;
 
 	return true;
 }
+
+
+/*
+ * Partition Section of Memory for Thread:
+ *  - Outputs: Pointer to stack
+ */
+uint32_t* CreateThreadStack(void)
+{
+    // Check if memory is available
+    if(((uint32_t)kernel.mspLocation - (kernel.stackLocation - THREAD_SIZE)) >= STACK_SPACE)
+    {
+        return NULL;
+    }
+
+    kernel.stackLocation -= THREAD_SIZE;
+    __set_PSP((uint32_t)kernel.stackLocation);
+    return (uint32_t*)kernel.stackLocation;
+}
+
+
+/*
+ * Switch Context to Next Thread in Scheduler
+ */
+void osSched(void)
+{
+    kernel.threadControlBlock[kernel.activeThread].sp = (uint32_t*)(__get_PSP() - BITS_PER_BYTE*BYTES_PER_WORD);
+    kernel.activeThread = (kernel.activeThread + 1) % kernel.numThreads;
+    __set_PSP((uint32_t)kernel.threadControlBlock[kernel.activeThread].sp);
+}
+
+

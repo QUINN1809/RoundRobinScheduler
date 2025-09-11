@@ -183,9 +183,9 @@ void DebugMon_Handler(void)
 void SysTick_Handler(void)
 {
   /* USER CODE BEGIN SysTick_IRQn 0 */
-  if(threadControlBlock[activeThread].runtime-- == 0)
+  if(kernel.threadControlBlock[kernel.activeThread].runtime-- == 0)
   {
-	  threadControlBlock[activeThread].runtime = threadControlBlock[activeThread].timeslice;
+      kernel.threadControlBlock[kernel.activeThread].runtime = kernel.threadControlBlock[kernel.activeThread].timeslice;
 	  _ICSR |= 1<<28;
    	  __asm("isb");
   }

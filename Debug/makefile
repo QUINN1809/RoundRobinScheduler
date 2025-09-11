@@ -34,34 +34,34 @@ $(wildcard ../makefile.init) \
 $(wildcard ../makefile.targets) \
 
 
-BUILD_ARTIFACT_NAME := MTE241-Labs
+BUILD_ARTIFACT_NAME := RoundRobinScheduler
 BUILD_ARTIFACT_EXTENSION := elf
 BUILD_ARTIFACT_PREFIX :=
 BUILD_ARTIFACT := $(BUILD_ARTIFACT_PREFIX)$(BUILD_ARTIFACT_NAME)$(if $(BUILD_ARTIFACT_EXTENSION),.$(BUILD_ARTIFACT_EXTENSION),)
 
 # Add inputs and outputs from these tool invocations to the build variables 
 EXECUTABLES += \
-MTE241-Labs.elf \
+RoundRobinScheduler.elf \
 
 MAP_FILES += \
-MTE241-Labs.map \
+RoundRobinScheduler.map \
 
 SIZE_OUTPUT += \
 default.size.stdout \
 
 OBJDUMP_LIST += \
-MTE241-Labs.list \
+RoundRobinScheduler.list \
 
 
 # All Target
 all: main-build
 
 # Main-build Target
-main-build: MTE241-Labs.elf secondary-outputs
+main-build: RoundRobinScheduler.elf secondary-outputs
 
 # Tool invocations
-MTE241-Labs.elf MTE241-Labs.map: $(OBJS) $(USER_OBJS) C:\Users\Quinn\Desktop\Work\ Environment\MTE241-Labs\STM32F401RETX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-gcc -o "MTE241-Labs.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\Quinn\Desktop\Work Environment\MTE241-Labs\STM32F401RETX_FLASH.ld" --specs=nosys.specs -Wl,-Map="MTE241-Labs.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
+RoundRobinScheduler.elf RoundRobinScheduler.map: $(OBJS) $(USER_OBJS) C:\Users\Quinn\Desktop\RoundRobinScheduler\STM32F401RETX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-gcc -o "RoundRobinScheduler.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\Quinn\Desktop\RoundRobinScheduler\STM32F401RETX_FLASH.ld" --specs=nosys.specs -Wl,-Map="RoundRobinScheduler.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 
@@ -70,14 +70,14 @@ default.size.stdout: $(EXECUTABLES) makefile objects.list $(OPTIONAL_TOOL_DEPS)
 	@echo 'Finished building: $@'
 	@echo ' '
 
-MTE241-Labs.list: $(EXECUTABLES) makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-objdump -h -S $(EXECUTABLES) > "MTE241-Labs.list"
+RoundRobinScheduler.list: $(EXECUTABLES) makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-objdump -h -S $(EXECUTABLES) > "RoundRobinScheduler.list"
 	@echo 'Finished building: $@'
 	@echo ' '
 
 # Other Targets
 clean:
-	-$(RM) MTE241-Labs.elf MTE241-Labs.list MTE241-Labs.map default.size.stdout
+	-$(RM) RoundRobinScheduler.elf RoundRobinScheduler.list RoundRobinScheduler.map default.size.stdout
 	-@echo ' '
 
 secondary-outputs: $(SIZE_OUTPUT) $(OBJDUMP_LIST)
