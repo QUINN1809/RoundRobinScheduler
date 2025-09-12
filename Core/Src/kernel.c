@@ -67,7 +67,7 @@ void osKernelStart(void)
  */
 void osYield(void)
 {
-    kernel.threadControlBlock[kernel.activeThread].runtime = kernel.threadControlBlock[kernel.activeThread].timeslice;
+    kernel.threadControlBlock[kernel.activeThread].runtime = 0;
 	__asm("SVC #0"); // Trigger YIELD SVC
 }
 
@@ -77,20 +77,19 @@ void osYield(void)
  *  - Inputs(threadFn: Start routine function)
  *  - Outputs: Success of thread creation
  */
-bool osCreateThreadNoDeadline(void (*threadFn)(void*))
+bool osCreateThreadDefault(void (*threadFn)(void*))
 {
-	return osCreateThread(threadFn, DEFAULT_TIMESLICE, DEFAULT_DEADLINE);
+	return osCreateThread(threadFn, DEFAULT_TIMESLICE);
 }
 
 
 /*
  * Create a New Thread:
  *  - Inputs(threadFn: Thread function
- *           timeslice: Maximum consecutive time that thread can control CPU
- *           deadline: Timeout for thread completion)
+ *           timeslice: Maximum consecutive time that thread can control CPU)
  *  - Outputs: Success of thread creation
  */
-bool osCreateThread(void (*threadFn)(void*), uint16_t timeslice, uint16_t deadline)
+bool osCreateThread(void (*threadFn)(void*), uint16_t timeslice)
 {
 	uint32_t* stackptr = CreateThreadStack();
 	if(stackptr == NULL)
@@ -99,21 +98,23 @@ bool osCreateThread(void (*threadFn)(void*), uint16_t timeslice, uint16_t deadli
 	}
 
 	// Create stack frame on thread
-	*(--stackptr) = 1<<24;                                       // xPSR
-	*(--stackptr) = (uint32_t) threadFn;                         // PC
-	for(uint8_t i = 0U; i < 5U; i++)                             // LR, R12, R3 - R1,
+	*(--stackptr) = 1 << 24; // xPSR
+	*(--stackptr) = (uint32_t) threadFn; // PC
+	for(uint8_t i = 0; i < 5; i++) // LR, R12, R3 - R1,
 	{
 		*(--stackptr) = 0xA; // Redundant value
 	}
+
+	// Pass TCB as parameter into thread function
 	*(--stackptr) = (uint32_t) &kernel.threadControlBlock[kernel.numThreads]; // R0
-	for(uint8_t i = 0U; i < 8U; i++)                             // R11 - R4
+	for(uint8_t i = 0; i < 8; i++) // R11 - R4
 	{
 		*(--stackptr) = 0xA; // Redundant value
 	}
 
 	// Update TCB with new thread
 	kernel.threadControlBlock[kernel.numThreads].timeslice = timeslice;
-	kernel.threadControlBlock[kernel.numThreads].runtime = deadline;
+	kernel.threadControlBlock[kernel.numThreads].runtime = 0;
 	kernel.threadControlBlock[kernel.numThreads].sp = stackptr;
 	kernel.threadControlBlock[kernel.numThreads].thread_function = threadFn;
 	kernel.numThreads++;

@@ -11,30 +11,52 @@ static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
 
 
-/* Override __io_putchar command for printf over UART */
+
+/*
+ * Override __io_putchar Command for printf Over UART:
+ *  - Inputs(ch: Character to print)
+ */
 int __io_putchar(int ch)
 {
-	HAL_UART_Transmit(&huart2,(uint8_t*)&ch,1,HAL_MAX_DELAY);
+	HAL_UART_Transmit(&huart2,(uint8_t*)&ch, 1, HAL_MAX_DELAY);
 	return ch;
 }
 
 
+/*
+ * Example Thread, Prints TCB Information:
+ *  - Inputs(args: TCB passed from kernel)
+ */
 void example_task1(void* args)
 {
 	thread* testThread = (thread*)args;
 	while(1)
 	{
-		printf("Timeslice: %lu\r\nRuntime: %lu\r\nIter: %d\r\n\n", testThread->timeslice, testThread->runtime, printVal);
+		printf("Timeslice: %lu\r\nRuntime: %lu\r\nIter: %lu\r\n\n",
+		       (uint32_t)testThread->timeslice,
+		       (uint32_t)testThread->runtime,
+		       (uint32_t)printVal);
 	}
 }
 
 
-void example_task2()
+/*
+ * Example Thread, Increase Print Value
+ */
+void example_task2(void* args)
 {
 	while(1)
 	{
-		printVal++;
-		osYield();
+	    printVal++;
+		if(printVal == 100)
+		{
+		    osYield();
+		}
+		else if(printVal == 500)
+		{
+            printVal = 0;
+            osYield();
+		}
 	}
 }
 
@@ -51,8 +73,8 @@ int main(void)
     osKernelInitialize();
 
     /* Create example threads */
-    osCreateThreadNoDeadline(example_task1);
-    osCreateThreadNoDeadline(example_task2);
+    osCreateThreadDefault(example_task1);
+    osCreateThreadDefault(example_task2);
 
     /* Start the round robin OS */
     osKernelStart();
